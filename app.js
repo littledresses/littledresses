@@ -131,7 +131,8 @@
       if (!map.has(key)) map.set(key, { key, brand: p.brand || '', name: p.name, images: [], pieces: [] });
       const st = map.get(key);
       st.pieces.push(p);
-      (p.images || []).forEach(u => { if (!st.images.includes(u)) st.images.push(u); });
+      // 每款最多 5 張（後台也只給 5 張；這裡防同款不同尺寸各自填了圖片連結）
+      (p.images || []).forEach(u => { if (!st.images.includes(u) && st.images.length < 5) st.images.push(u); });
     });
     styles = [...map.values()];
     styles.forEach(st => st.pieces.sort((a, b) => sizeNum(a.size) - sizeNum(b.size) || String(a.size).localeCompare(String(b.size))));
