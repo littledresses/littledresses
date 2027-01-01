@@ -463,3 +463,11 @@ body:not(.admin) { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
 .bn-icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .bn-icon .cart-count { top: -4px; right: -10px; }
 body:not(.admin) .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+
+/* 右上角的 LINE、FB、Threads 圖示（後台有填網址才會出現），跟「租借清單」之間用淡金細線隔開 */
+.social-links { display: flex; align-items: center; }
+.social-links:not(:empty) { margin-right: 4px; padding-right: 6px; border-right: 1px solid rgba(196, 162, 116, .5); }
+.social-btn { display: grid; place-items: center; width: 28px; height: 32px; transition: transform .15s ease, opacity .2s; }
+.social-btn:hover { opacity: .8; }
+.social-btn:active { transform: scale(.9); }
+.social-btn svg { width: 15px; height: 15px; }
