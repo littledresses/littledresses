@@ -426,3 +426,40 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; }
 /* 日期欄整格都可以點開日曆 */
 input[type="date"] { cursor: pointer; }
 input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; }
+
+/* 我的收藏：卡片框框右下角的愛心（跟品牌、名稱同一排），商品頁標題列也有一顆 */
+.card-wrap { position: relative; display: flex; min-width: 0; }
+.card-wrap .card { flex: 1; width: 100%; }
+.fav-btn {
+  position: absolute; right: 6px; bottom: 8px; width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0;
+  display: grid; place-items: center; background: none; color: var(--rose-deep);
+  transition: transform .15s ease;
+}
+.card-wrap .card-body { padding-right: 44px; }
+.fav-btn:active { transform: scale(.88); }
+.fav-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.fav-btn[aria-pressed="true"] svg { fill: currentColor; }
+.dlg-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.dlg-head .fav-btn { position: static; width: 36px; height: 36px; background: var(--surface-2); }
+.fav-grid { padding: 4px 0 8px; }
+.empty-state small { color: var(--muted); font-size: 13px; }
+
+/* 畫面最底的選單：我的收藏、查詢紀錄 */
+body:not(.admin) { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+.bottom-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: grid; grid-template-columns: 1fr 1fr;
+  padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(248, 243, 236, .94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line);
+}
+.bottom-nav button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0;
+  border: 0; background: none; color: var(--ink-soft);
+  font-family: var(--serif); font-size: 12px; letter-spacing: .12em;
+}
+.bottom-nav button:active { color: var(--rose-deep); }
+.bn-icon { position: relative; display: grid; place-items: center; width: 26px; height: 26px; }
+.bn-icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.bn-icon .cart-count { top: -4px; right: -10px; }
+body:not(.admin) .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }

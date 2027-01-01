@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400;1,500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=53">
+  <link rel="stylesheet" href="style.css?v=55">
 </head>
 <body>
   <div id="demo-banner" class="demo-banner" hidden>示範模式：目前顯示的是範例商品，訂單不會真的送出。</div>
@@ -24,7 +24,6 @@
       <img class="brand-logo" src="mark.png" alt="">
     </a>
     <nav class="header-actions">
-      <button type="button" class="nav-btn" data-open="lookup">查詢紀錄</button>
       <button type="button" class="nav-btn" data-open="cart">
         租借清單<span class="cart-count is-empty" id="cart-count">0</span>
       </button>
@@ -52,13 +51,25 @@
     <p>© 蒔光衣櫥 little dresses ・ <button type="button" class="link-btn" data-open="notice">租借須知</button></p>
   </footer>
 
+  <nav class="bottom-nav" aria-label="我的收藏與查詢紀錄">
+    <button type="button" data-open="fav">
+      <span class="bn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg><span class="cart-count is-empty" id="fav-count">0</span></span>
+      我的收藏
+    </button>
+    <button type="button" data-open="lookup">
+      <span class="bn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg></span>
+      查詢紀錄
+    </button>
+  </nav>
+
   <dialog id="dlg-product" class="dlg"></dialog>
+  <dialog id="dlg-fav" class="dlg"></dialog>
   <dialog id="dlg-cart" class="dlg dlg-side"></dialog>
   <dialog id="dlg-lookup" class="dlg"></dialog>
   <dialog id="dlg-notice" class="dlg"></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script src="app.js?v=63"></script>
+  <script src="app.js?v=65"></script>
 </body>
 </html>

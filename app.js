@@ -37,11 +37,13 @@
     form: store.get('sg_form', {}),
     // 在這台裝置下單的訂單 [{ no, phone }]，新的在前；查詢紀錄時自動列出（只查詢過的不記）
     orders: store.get('sg_orders', []),
+    // 我的收藏：收藏的款式 key（品牌｜名稱），新的在前；只存在這台裝置
+    favs: store.get('sg_favs', []),
     cartStep: 'cart',
     size: '',
     coupon: null, // 套用成功的優惠碼 { code, label, discount }；清單有變動就清掉，下單時後台會再檢查一次
   };
-  const save = () => { store.set('sg_cart', state.cart); store.set('sg_addons', state.addons); store.set('sg_start', state.start); store.set('sg_form', state.form); store.set('sg_orders', state.orders); };
+  const save = () => { store.set('sg_cart', state.cart); store.set('sg_addons', state.addons); store.set('sg_start', state.start); store.set('sg_form', state.form); store.set('sg_orders', state.orders); store.set('sg_favs', state.favs); };
   const sameNo = (a, b) => String(a).toUpperCase().replace(/[^0-9A-Z]/g, '') === String(b).toUpperCase().replace(/[^0-9A-Z]/g, '');
   function rememberOrder(no, phone) {
     state.orders = [{ no, phone }].concat(state.orders.filter(o => !sameNo(o.no, no))).slice(0, 20);
@@ -50,6 +52,7 @@
 
   const dlg = {
     product: $('#dlg-product'),
+    fav: $('#dlg-fav'),
     cart: $('#dlg-cart'),
     lookup: $('#dlg-lookup'),
     notice: $('#dlg-notice'),
@@ -209,19 +212,70 @@
       + '</div>';
   }
 
+  // 商品卡片：愛心按鈕放在卡片按鈕外面（按鈕裡不能再放按鈕），疊在卡片右下角
+  const cardHTML = (st, piece) => `
+      <div class="card-wrap">
+        <button type="button" class="card" data-product="${esc(st.key)}"${piece ? ` data-piece="${esc(piece.id)}"` : ''}>
+          <div class="card-img">${imgTag(styleImg(st), st.name, st.key)}${st.pieces.some(p => state.cart.includes(p.id)) ? '<span class="card-badge">已加入</span>' : ''}</div>
+          <div class="card-body">
+            ${st.brand ? `<span class="card-brand">${esc(st.brand)}</span>` : ''}
+            <span class="card-name">${esc(st.name)}</span>
+          </div>
+        </button>
+        ${favBtn(st)}
+      </div>`;
+
   function renderGrid() {
     const grid = $('#grid');
     if (!styles.length) { grid.innerHTML = '<p class="empty">目前沒有衣服，敬請期待 ✦</p>'; return; }
     const list = state.size ? styles.filter(st => pieceOfSize(st, state.size)) : styles;
     if (!list.length) { grid.innerHTML = `<p class="empty">目前沒有 ${esc(state.size)} 號的衣服</p>`; return; }
-    grid.innerHTML = list.map(st => `
-      <button type="button" class="card" data-product="${esc(st.key)}"${state.size ? ` data-piece="${esc(pieceOfSize(st, state.size).id)}"` : ''}>
-        <div class="card-img">${imgTag(styleImg(st), st.name, st.key)}${st.pieces.some(p => state.cart.includes(p.id)) ? '<span class="card-badge">已加入</span>' : ''}</div>
-        <div class="card-body">
-          ${st.brand ? `<span class="card-brand">${esc(st.brand)}</span>` : ''}
-          <span class="card-name">${esc(st.name)}</span>
-        </div>
-      </button>`).join('');
+    grid.innerHTML = list.map(st => cardHTML(st, state.size ? pieceOfSize(st, state.size) : null)).join('');
+  }
+
+  // ───────── 我的收藏 ─────────
+  const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>';
+  const isFav = key => state.favs.includes(key);
+  const favBtn = st => `<button type="button" class="fav-btn" data-fav="${esc(st.key)}" aria-pressed="${isFav(st.key)}" aria-label="${isFav(st.key) ? '從我的收藏移除' : '加入我的收藏'}">${HEART}</button>`;
+
+  function toggleFav(key) {
+    const on = !isFav(key);
+    state.favs = on ? [key].concat(state.favs) : state.favs.filter(k => k !== key);
+    save();
+    document.querySelectorAll('[data-fav]').forEach(b => {
+      if (b.dataset.fav !== key) return;
+      b.setAttribute('aria-pressed', on);
+      b.setAttribute('aria-label', on ? '從我的收藏移除' : '加入我的收藏');
+    });
+    updateFavCount(on);
+    if (dlg.fav.open) renderFavs();
+    toast(on ? '已加入我的收藏' : '已從我的收藏移除');
+  }
+
+  function updateFavCount(bump) {
+    const el = $('#fav-count');
+    if (!el) return;
+    const n = styles.length ? state.favs.filter(k => styles.some(st => st.key === k)).length : state.favs.length;
+    el.textContent = n;
+    el.classList.toggle('is-empty', !n);
+    if (bump) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  }
+
+  function renderFavs() {
+    // 下架的衣服不顯示（收藏紀錄先留著，之後重新上架會再出現）
+    const list = state.favs.map(k => styles.find(st => st.key === k)).filter(Boolean);
+    dlg.fav.innerHTML = `
+      <div class="dlg-head"><h2>我的收藏</h2><button type="button" class="dlg-close" data-close aria-label="關閉">×</button></div>
+      <div class="dlg-body">
+        ${list.length
+          ? `<p class="hint">共 ${list.length} 件。點衣服看尺寸和可租日期，再點一次 ♡ 就會移除。</p><div class="grid fav-grid">${list.map(st => cardHTML(st)).join('')}</div>`
+          : `<div class="empty-state"><p>還沒有收藏的衣服<br><small>看到喜歡的衣服，點卡片右下角的 ♡ 就能收藏</small></p><button type="button" class="btn primary" data-close>去逛逛</button></div>`}
+      </div>`;
+  }
+
+  function openFavs() {
+    renderFavs();
+    showModal(dlg.fav);
   }
 
   function updateCount(bump) {
@@ -295,7 +349,7 @@
     const imgs = st.images.length ? st.images : [placeholder({ id: st.key })];
     let piece = st.pieces.find(p => p.id === pieceId) || (st.pieces.length === 1 ? st.pieces[0] : null);
     dlg.product.innerHTML = `
-      <div class="dlg-head"><h2>${esc(st.name)}</h2><button type="button" class="dlg-close" data-close aria-label="關閉">×</button></div>
+      <div class="dlg-head"><h2>${esc(st.name)}</h2><div class="dlg-head-actions">${favBtn(st)}<button type="button" class="dlg-close" data-close aria-label="關閉">×</button></div></div>
       <div class="dlg-body">
         <div class="gallery-main">${imgTag(imgs[0], st.name, st.key)}</div>
         ${imgs.length > 1 ? `<div class="thumbs">${imgs.map((src, i) => `<button type="button" data-thumb="${i}" aria-current="${i === 0}">${imgTag(src, st.name, st.key)}</button>`).join('')}</div>` : ''}
@@ -1033,15 +1087,16 @@
   document.addEventListener('click', e => {
     const t = e.target;
     if (t.tagName === 'DIALOG') { t.close(); return; } // 點背景關閉
-    const el = t.closest('[data-close],[data-open],[data-filter],[data-product],[data-remove],[data-remove-addon],[data-addon-photo],[data-copy],#p-add,#to-form,#to-cart,#apply-coupon,#remove-coupon');
+    const el = t.closest('[data-close],[data-open],[data-filter],[data-fav],[data-product],[data-remove],[data-remove-addon],[data-addon-photo],[data-copy],#p-add,#to-form,#to-cart,#apply-coupon,#remove-coupon');
     if (!el) return;
     if (el.matches('[data-close]')) { el.closest('dialog').close(); return; }
     if (el.matches('[data-open]')) {
       if (!shop) return;
-      ({ cart: openCart, lookup: openLookup, notice: openNotice })[el.dataset.open]();
+      ({ cart: openCart, lookup: openLookup, notice: openNotice, fav: openFavs })[el.dataset.open]();
       return;
     }
     if (el.matches('[data-filter]')) { state.size = el.dataset.filter; renderFilters(); renderGrid(); return; }
+    if (el.matches('[data-fav]')) { toggleFav(el.dataset.fav); return; }
     if (el.matches('[data-product]')) { openProduct(el.dataset.product, el.dataset.piece); return; }
     if (el.matches('[data-addon-photo]')) { openAddonPhotos(el.dataset.addonPhoto); return; }
     if (el.matches('[data-remove-addon]')) {
@@ -1108,6 +1163,7 @@
     renderFilters();
     renderGrid();
     updateCount();
+    updateFavCount();
     const item = new URLSearchParams(location.search).get('item');
     if (item && byId(item)) openProduct(styleOf(byId(item)).key);
     openFromLink();
