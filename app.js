@@ -1147,7 +1147,7 @@
       return {
         ok: true,
         shop: {
-          name: '蒔光衣櫥', rentalDays: 5, gapDays: 4, minLeadDays: 3, maxAheadDays: 90, shippingFee: 0, rushFee: 300, lineUrl: '', fbUrl: '',
+          name: '蒔光衣櫥', rentalDays: 2, gapDays: 4, minLeadDays: 4, maxAheadDays: 90, shippingFee: 0, rushFee: 300, lineUrl: '', fbUrl: '',
           notice: '・請於下單隔天 23:59 前完成匯款並回報，逾期未回報的訂單將自動取消。\n・衣服會以順豐寄出，於租借起日前送達。\n・請於租借迄日當天以順豐寄回，包裹內會附上回寄說明。\n・押金於收到衣服並確認無損後全額退還。\n・如有難以清除的污漬或損壞，將視情況從押金扣除清潔或修補費用。\n・衣服皆已專業清洗，歸還前無須自行清洗。',
         },
         products: [

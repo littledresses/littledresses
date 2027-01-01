@@ -350,15 +350,16 @@
     const d = addDays(o.startDate, -state.shipLead);
     return isSunday(d) ? addDays(d, -1) : d;
   };
-  // 收貨日＝迄日（客人寄回那天）往後推「收貨天數」；遇到週日（順豐不送件）就延到週一
+  // 收貨日＝順豐收件日（迄日，遇週日延到週一）往後推「收貨天數」；算出來是週日（順豐不送件）再延到週一
+  // 例：迄日 12/20（日）→ 12/21 收件 → 12/22 收到（後台 Code.gs 的 expectedReturnDay 要一起改）
   const recvDayOf = o => {
     if (!o.endDate) return '';
-    const d = addDays(o.endDate, state.returnLag);
+    const d = addDays(notifyDayOf(o), state.returnLag);
     return isSunday(d) ? addDays(d, 1) : d;
   };
   // 收到歸還：跟預計收貨日比晚幾天＝延遲天數（可以手動改，例如順豐延誤不算客人的）
   const autoLate = (o, d) => { const e = recvDayOf(o); return e && d ? Math.max(0, dayDiff(e, d)) : 0; };
-  const recvText = (o, d, days) => `預計 ${pretty(recvDayOf(o))} 收到（迄日 ${pretty(o.endDate)}＋${state.returnLag} 天，遇週日延到週一）。`
+  const recvText = (o, d, days) => `預計 ${pretty(recvDayOf(o))} 收到（順豐 ${pretty(notifyDayOf(o))} 收件＋${state.returnLag} 天，遇週日延到週一）。`
     + (days > 0 ? `延遲 ${days} 天 → 延遲費＝總租金 ${money(rentBase(o))} × 10% × ${days} 天＝<b>${money(lateFeeOf(o, days))}</b>，從押金扣。` : '沒有延遲，不扣延遲費。')
     + (d && days !== autoLate(o, d) ? `<br><b class="warn">系統算 ${autoLate(o, d)} 天，你改成 ${days} 天</b>` : '');
   document.addEventListener('input', e => {
@@ -385,7 +386,7 @@
   const DAY_KINDS = {
     ship: { dayOf: o => shipDayOf(o), verb: '出貨', label: '出貨', rule: () => `出貨日＝起日前 ${state.shipLead} 天，遇週日提前到週六` },
     notify: { dayOf: o => notifyDayOf(o), verb: '通知順豐', label: '通知順豐', rule: () => '通知順豐日＝迄日當天，遇週日延到週一' },
-    recv: { dayOf: o => recvDayOf(o), verb: '收貨', label: '收貨', rule: () => `收貨日＝迄日後 ${state.returnLag} 天，遇週日延到週一` },
+    recv: { dayOf: o => recvDayOf(o), verb: '收貨', label: '收貨', rule: () => `收貨日＝通知順豐日後 ${state.returnLag} 天，遇週日延到週一` },
   };
   // 每個分頁有哪幾種日期可以篩選；出租中先切「通知順豐／收貨」，再選全部、今日或某一天
   const DAY_TABS = { ship: { kinds: ['ship'], all: '全部待出貨' }, out: { kinds: ['notify', 'recv'], all: '全部出租中' } };
@@ -1152,7 +1153,7 @@
       case 'refundCancel': o.status = '已取消'; o.cancelRefund = req.amount; o.refundDate = req.date; o.refundLast5 = req.last5; log(`已退款 ${req.amount}（${req.date} 轉出，後五碼 ${req.last5}）`); break;
       case 'rush':
       case 'reschedule': {
-        const unpaid = req.op === 'rush', ns = req.startDate, rb = addDays(today(), 3);
+        const unpaid = req.op === 'rush', ns = req.startDate, rb = addDays(today(), 4); // 示範設定跟正式一樣：最少提前 4 天
         if (!ns || ns < addDays(today(), 2)) return { ok: false, error: '起日最早只能選後天。' };
         if (unpaid && o.rushed) return { ok: false, error: '這筆訂單已經用過急件了，每筆只能一次。' };
         if (!unpaid && o.rescheduled) return { ok: false, error: '這筆訂單已經修改過一次日期了，不能再改。' };
@@ -1183,7 +1184,7 @@
       }
     }
     demo.forEach(x => { x.paid = x.remit ? x.remit.amount : x.total; });
-    return { ok: true, name, orders: demo, extraMenu: ['髮帶', '髮圈', '頭紗', '鞋子'], shipLeadDays: 2, returnLagDays: 1, minLeadDays: 3, maxAheadDays: 90, rushFee: 300, bank: { bankName: '國泰世華', bankCode: '013', account: '0123-4567-8901', holder: '蒔光衣櫥' } };
+    return { ok: true, name, orders: demo, extraMenu: ['髮帶', '髮圈', '頭紗', '鞋子'], shipLeadDays: 2, returnLagDays: 1, minLeadDays: 4, maxAheadDays: 90, rushFee: 300, bank: { bankName: '國泰世華', bankCode: '013', account: '0123-4567-8901', holder: '蒔光衣櫥' } };
   }
 
   // ───────── 啟動 ─────────
