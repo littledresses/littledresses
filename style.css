@@ -528,3 +528,12 @@ body:not(.admin) .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
 .filter-foot { display: flex; gap: 10px; }
 .filter-foot .btn { flex: 1; }
 .filter-foot .btn.primary { flex: 2; }
+
+/* 手機：篩選、排序只留圖示（圓形小按鈕）；排序的下拉選單透明蓋在圖示上，點圖示一樣跳出選單 */
+@media (max-width: 560px) {
+  .tool-btn { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .tool-btn svg { width: 17px; height: 17px; }
+  .tool-label { display: none; }
+  .tool-badge { position: absolute; top: -5px; right: -5px; }
+  .tool-sort select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; background-image: none; }
+}

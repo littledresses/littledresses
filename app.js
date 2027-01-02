@@ -280,9 +280,9 @@
         <span class="result-count">共 <b>${n}</b> 款</span>
         <div class="toolbar-actions">
           <button type="button" class="tool-btn${fc ? ' is-on' : ''}" data-open="filter" aria-label="篩選${fc ? `（已選 ${fc} 項）` : ''}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>篩選${fc ? `<span class="tool-badge">${fc}</span>` : ''}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="tool-label">篩選</span>${fc ? `<span class="tool-badge">${fc}</span>` : ''}
           </button>
-          <label class="tool-btn tool-sort">
+          <label class="tool-btn tool-sort${state.sort ? ' is-on' : ''}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3"/></svg>
             <select id="sort" aria-label="排序">${SORTS.map(([v, t]) => `<option value="${v}"${v === state.sort ? ' selected' : ''}>${t}</option>`).join('')}</select>
           </label>
