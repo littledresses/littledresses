@@ -41,6 +41,10 @@
     favs: store.get('sg_favs', []),
     cartStep: 'cart',
     size: '',
+    // 排序與篩選（不記在裝置上，重新打開網站就回到預設）
+    sort: '',      // '' 預設順序、'asc' 租金低到高、'desc' 租金高到低
+    price: '',     // 租金區間 PRICE_BANDS 的 key
+    colors: [],    // 選了哪些顏色（選好幾個＝符合其中一個就列出）
     coupon: null, // 套用成功的優惠碼 { code, label, discount }；清單有變動就清掉，下單時後台會再檢查一次
   };
   const save = () => { store.set('sg_cart', state.cart); store.set('sg_addons', state.addons); store.set('sg_start', state.start); store.set('sg_form', state.form); store.set('sg_orders', state.orders); store.set('sg_favs', state.favs); };
@@ -56,6 +60,7 @@
     cart: $('#dlg-cart'),
     lookup: $('#dlg-lookup'),
     notice: $('#dlg-notice'),
+    filter: $('#dlg-filter'),
   };
 
   // ───────── 檔期計算 ─────────
@@ -131,14 +136,19 @@
     const map = new Map();
     products.forEach(p => {
       const key = (p.brand || '') + '｜' + p.name;
-      if (!map.has(key)) map.set(key, { key, brand: p.brand || '', name: p.name, images: [], pieces: [] });
+      if (!map.has(key)) map.set(key, { key, brand: p.brand || '', name: p.name, images: [], pieces: [], colors: [], order: map.size });
       const st = map.get(key);
       st.pieces.push(p);
+      (p.colors || []).forEach(c => { if (!st.colors.includes(c)) st.colors.push(c); });
       // 每款最多 5 張（後台也只給 5 張；這裡防同款不同尺寸各自填了圖片連結）
       (p.images || []).forEach(u => { if (!st.images.includes(u) && st.images.length < 5) st.images.push(u); });
     });
     styles = [...map.values()];
-    styles.forEach(st => st.pieces.sort((a, b) => sizeNum(a.size) - sizeNum(b.size) || String(a.size).localeCompare(String(b.size))));
+    styles.forEach(st => {
+      st.pieces.sort((a, b) => sizeNum(a.size) - sizeNum(b.size) || String(a.size).localeCompare(String(b.size)));
+      // 排序、租金區間用這款最便宜的尺寸（特殊檔期加價前的租金）
+      st.rent = Math.min(...st.pieces.map(p => Number(p.rent) || 0));
+    });
   }
   const styleOf = p => styles.find(st => st.pieces.includes(p));
   const fullName = p => (p.brand ? p.brand + ' ' : '') + p.name;
@@ -225,12 +235,102 @@
         ${favBtn(st)}
       </div>`;
 
+  // ───────── 排序與篩選 ─────────
+  const PRICE_BANDS = [
+    { key: 'a', label: '1,000 以下', test: r => r <= 1000 },
+    { key: 'b', label: '1,001～1,500', test: r => r > 1000 && r <= 1500 },
+    { key: 'c', label: '1,501～2,000', test: r => r > 1500 && r <= 2000 },
+    { key: 'd', label: '2,001 以上', test: r => r > 2000 },
+  ];
+  const SORTS = [['', '預設排序'], ['asc', '租金：低到高'], ['desc', '租金：高到低']];
+  const bandOf = key => PRICE_BANDS.find(b => b.key === key);
+  // 顏色圓點：依名稱裡的字找色票，找不到就用中性色（名稱一樣會顯示）
+  const SWATCHES = [
+    ['酒紅', '#8e2a3c'], ['玫瑰', '#d98a94'], ['粉', '#f2c2cc'], ['紅', '#d9534f'], ['橘', '#f0a35e'], ['黃', '#f3d36b'],
+    ['香檳', '#e8d3a9'], ['金', '#d4b26a'], ['杏', '#f1dcc2'], ['米', '#efe3cf'], ['奶', '#f6eddc'], ['白', '#ffffff'],
+    ['綠', '#9cc59a'], ['水藍', '#b6d8ee'], ['藍', '#8fb3de'], ['紫', '#b9a3d6'], ['咖啡', '#9b7358'], ['棕', '#9b7358'],
+    ['銀', '#cfd1d4'], ['灰', '#b5b5b5'], ['黑', '#333333'],
+  ];
+  const swatchOf = c => (SWATCHES.find(([k]) => c.includes(k)) || [, '#e7ddd3'])[1];
+  const allColors = () => {
+    const count = {};
+    styles.forEach(st => st.colors.forEach(c => { count[c] = (count[c] || 0) + 1; }));
+    return Object.keys(count).sort((a, b) => count[b] - count[a] || a.localeCompare(b, 'zh-Hant'));
+  };
+  const filterCount = () => (state.price ? 1 : 0) + state.colors.length;
+  function visibleStyles() {
+    const band = bandOf(state.price);
+    const list = styles.filter(st => (!state.size || pieceOfSize(st, state.size))
+      && (!band || band.test(st.rent))
+      && (!state.colors.length || st.colors.some(c => state.colors.includes(c))));
+    if (state.sort) list.sort((a, b) => (state.sort === 'asc' ? a.rent - b.rent : b.rent - a.rent) || a.order - b.order);
+    return list;
+  }
+
+  function renderToolbar(n) {
+    const el = $('#toolbar');
+    el.hidden = !styles.length;
+    if (!styles.length) return;
+    const fc = filterCount();
+    const tags = [];
+    if (state.price) tags.push(`<button type="button" class="tag" data-unfilter="price">租金 ${esc(bandOf(state.price).label)}<span aria-hidden="true">×</span></button>`);
+    state.colors.forEach(c => tags.push(`<button type="button" class="tag" data-unfilter="color" data-value="${esc(c)}"><i class="dot" style="background:${swatchOf(c)}"></i>${esc(c)}<span aria-hidden="true">×</span></button>`));
+    el.innerHTML = `
+      <div class="toolbar-row">
+        <span class="result-count">共 <b>${n}</b> 款</span>
+        <div class="toolbar-actions">
+          <button type="button" class="tool-btn${fc ? ' is-on' : ''}" data-open="filter" aria-label="篩選${fc ? `（已選 ${fc} 項）` : ''}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>篩選${fc ? `<span class="tool-badge">${fc}</span>` : ''}
+          </button>
+          <label class="tool-btn tool-sort">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3"/></svg>
+            <select id="sort" aria-label="排序">${SORTS.map(([v, t]) => `<option value="${v}"${v === state.sort ? ' selected' : ''}>${t}</option>`).join('')}</select>
+          </label>
+        </div>
+      </div>
+      ${tags.length ? `<div class="tags">${tags.join('')}<button type="button" class="link-btn" data-unfilter="all">清除全部</button></div>` : ''}`;
+  }
+
   function renderGrid() {
     const grid = $('#grid');
-    if (!styles.length) { grid.innerHTML = '<p class="empty">目前沒有衣服，敬請期待 ✦</p>'; return; }
-    const list = state.size ? styles.filter(st => pieceOfSize(st, state.size)) : styles;
-    if (!list.length) { grid.innerHTML = `<p class="empty">目前沒有 ${esc(state.size)} 號的衣服</p>`; return; }
+    if (!styles.length) { renderToolbar(0); grid.innerHTML = '<p class="empty">目前沒有衣服，敬請期待 ✦</p>'; return; }
+    const list = visibleStyles();
+    renderToolbar(list.length);
+    if (!list.length) {
+      const why = filterCount() ? '符合篩選條件' : '';
+      grid.innerHTML = `<div class="empty">目前沒有${state.size ? ` ${esc(state.size)} 號` : ''}${why}的衣服${filterCount() ? '<br><button type="button" class="btn" data-unfilter="all">清除篩選</button>' : ''}</div>`;
+      return;
+    }
     grid.innerHTML = list.map(st => cardHTML(st, state.size ? pieceOfSize(st, state.size) : null)).join('');
+  }
+
+  // 篩選面板：先在面板裡選好，按「顯示結果」才套用
+  let draft = { price: '', colors: [] };
+  function renderFilterPanel() {
+    const bands = PRICE_BANDS.filter(b => styles.some(st => b.test(st.rent)));
+    const colors = allColors();
+    const matchN = styles.filter(st => (!state.size || pieceOfSize(st, state.size))
+      && (!draft.price || bandOf(draft.price).test(st.rent))
+      && (!draft.colors.length || st.colors.some(c => draft.colors.includes(c)))).length;
+    dlg.filter.innerHTML = `
+      <div class="dlg-head"><h2>篩選</h2><button type="button" class="dlg-close" data-close aria-label="關閉">×</button></div>
+      <div class="dlg-body">
+        <h3 class="sec-title">租金區間</h3>
+        <div class="opt-list">${bands.map(b => `<button type="button" class="opt" data-draft-price="${b.key}" aria-pressed="${draft.price === b.key}">${esc(b.label)}</button>`).join('')}</div>
+        <h3 class="sec-title">顏色 <small>可以選好幾個</small></h3>
+        ${colors.length
+          ? `<div class="opt-list">${colors.map(c => `<button type="button" class="opt" data-draft-color="${esc(c)}" aria-pressed="${draft.colors.includes(c)}"><i class="dot" style="background:${swatchOf(c)}"></i>${esc(c)}</button>`).join('')}</div>`
+          : '<p class="hint">衣服還沒有設定顏色</p>'}
+      </div>
+      <div class="dlg-foot filter-foot">
+        <button type="button" class="btn" id="filter-reset"${draft.price || draft.colors.length ? '' : ' disabled'}>清除</button>
+        <button type="button" class="btn primary" id="filter-apply"${matchN ? '' : ' disabled'}>${matchN ? `顯示 ${matchN} 款` : '沒有符合的衣服'}</button>
+      </div>`;
+  }
+  function openFilter() {
+    draft = { price: state.price, colors: state.colors.slice() };
+    renderFilterPanel();
+    showModal(dlg.filter);
   }
 
   // ───────── 我的收藏 ─────────
@@ -1098,18 +1198,44 @@
     catch (e) { toast(text); }
   }
 
+  document.addEventListener('change', e => {
+    if (e.target.id === 'sort') { state.sort = e.target.value; renderGrid(); }
+  });
+
   document.addEventListener('click', e => {
     const t = e.target;
     if (t.tagName === 'DIALOG') { t.close(); return; } // 點背景關閉
-    const el = t.closest('[data-close],[data-open],[data-filter],[data-fav],[data-product],[data-remove],[data-remove-addon],[data-addon-photo],[data-copy],#p-add,#to-form,#to-cart,#apply-coupon,#remove-coupon');
+    const el = t.closest('[data-close],[data-open],[data-filter],[data-unfilter],[data-draft-price],[data-draft-color],#filter-reset,#filter-apply,[data-fav],[data-product],[data-remove],[data-remove-addon],[data-addon-photo],[data-copy],#p-add,#to-form,#to-cart,#apply-coupon,#remove-coupon');
     if (!el) return;
     if (el.matches('[data-close]')) { el.closest('dialog').close(); return; }
     if (el.matches('[data-open]')) {
       if (!shop) return;
-      ({ cart: openCart, lookup: openLookup, notice: openNotice, fav: openFavs })[el.dataset.open]();
+      ({ cart: openCart, lookup: openLookup, notice: openNotice, fav: openFavs, filter: openFilter })[el.dataset.open]();
       return;
     }
     if (el.matches('[data-filter]')) { state.size = el.dataset.filter; renderFilters(); renderGrid(); return; }
+    if (el.matches('[data-unfilter]')) {
+      const k = el.dataset.unfilter;
+      if (k === 'price' || k === 'all') state.price = '';
+      if (k === 'color') state.colors = state.colors.filter(c => c !== el.dataset.value);
+      if (k === 'all') state.colors = [];
+      renderGrid();
+      return;
+    }
+    if (el.matches('[data-draft-price]')) { draft.price = draft.price === el.dataset.draftPrice ? '' : el.dataset.draftPrice; renderFilterPanel(); return; }
+    if (el.matches('[data-draft-color]')) {
+      const c = el.dataset.draftColor;
+      draft.colors = draft.colors.includes(c) ? draft.colors.filter(x => x !== c) : draft.colors.concat(c);
+      renderFilterPanel();
+      return;
+    }
+    if (el.matches('#filter-reset')) { draft = { price: '', colors: [] }; renderFilterPanel(); return; }
+    if (el.matches('#filter-apply')) {
+      state.price = draft.price; state.colors = draft.colors.slice();
+      dlg.filter.close(); renderGrid();
+      $('#toolbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     if (el.matches('[data-fav]')) { toggleFav(el.dataset.fav); return; }
     if (el.matches('[data-product]')) { openProduct(el.dataset.product, el.dataset.piece); return; }
     if (el.matches('[data-addon-photo]')) { openAddonPhotos(el.dataset.addonPhoto); return; }
@@ -1223,12 +1349,12 @@
           notice: '・請於下單隔天 23:59 前完成匯款並回報，逾期未回報的訂單將自動取消。\n・衣服會以順豐寄出，於租借起日前送達。\n・請於租借迄日當天以順豐寄回，包裹內會附上回寄說明。\n・押金於收到衣服並確認無損後全額退還。\n・如有難以清除的污漬或損壞，將視情況從押金扣除清潔或修補費用。\n・衣服皆已專業清洗，歸還前無須自行清洗。',
         },
         products: [
-          { id: 'SG001', brand: '多霏', name: '粉漾微光', size: '80', qty: 1, rent: 600, deposit: 10000, images: ['images/rose-lace.jpg'] },
-          { id: 'SG002', brand: '多霏', name: '粉漾微光', size: '90', qty: 2, rent: 600, deposit: 10000, images: [] },
-          { id: 'SG003', brand: '多霏', name: '粉漾微光', size: '100', qty: 1, rent: 600, deposit: 10000, images: [] },
-          { id: 'SG004', brand: '多霏', name: '我的羅曼史', size: '80', qty: 1, rent: 600, deposit: 10000, images: ['images/lavender-garden.jpg'] },
-          { id: 'SG005', brand: '多霏', name: '我的羅曼史', size: '90', qty: 1, rent: 600, deposit: 10000, images: [] },
-          { id: 'SG006', brand: '多霏', name: '我的羅曼史', size: '110', qty: 1, rent: 600, deposit: 10000, images: [] },
+          { id: 'SG001', brand: '多霏', name: '粉漾微光', size: '80', qty: 1, rent: 600, deposit: 10000, images: ['images/rose-lace.jpg'], colors: ['粉色', '白色'] },
+          { id: 'SG002', brand: '多霏', name: '粉漾微光', size: '90', qty: 2, rent: 600, deposit: 10000, images: [], colors: ['粉色', '白色'] },
+          { id: 'SG003', brand: '多霏', name: '粉漾微光', size: '100', qty: 1, rent: 600, deposit: 10000, images: [], colors: ['粉色', '白色'] },
+          { id: 'SG004', brand: '多霏', name: '我的羅曼史', size: '80', qty: 1, rent: 1200, deposit: 10000, images: ['images/lavender-garden.jpg'], colors: ['紫色'] },
+          { id: 'SG005', brand: '多霏', name: '我的羅曼史', size: '90', qty: 1, rent: 1200, deposit: 10000, images: [], colors: ['紫色'] },
+          { id: 'SG006', brand: '多霏', name: '我的羅曼史', size: '110', qty: 1, rent: 1200, deposit: 10000, images: [], colors: ['紫色'] },
         ],
         bookings: merged,
         // 跟正式後台預設一樣（設定「前台顯示加購」＝否）：前台不顯示加租；要看加租畫面把 DEMO_SHOW_ADDONS 改成 true
